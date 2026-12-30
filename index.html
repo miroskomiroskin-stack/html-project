@@ -6,45 +6,19 @@
   <title>для тебя:</title>
   <script src="https://telegram.org"></script>
   <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
-      width: 100%;
-      height: 100%;
-      background-color: #000000;
-      overflow: hidden;
+      width: 100%; height: 100%; background: #000; overflow: hidden; user-select: none;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      user-select: none;
     }
     #title {
-      position: fixed;
-      top: 11.5%;
-      left: 0;
-      width: 100%;
-      text-align: center;
-      color: #dcdcdc;
-      font-size: 20px;
-      font-weight: 400;
-      letter-spacing: 0.4px;
-      z-index: 10;
-      pointer-events: none;
+      position: fixed; top: 11%; left: 0; width: 100%; text-align: center;
+      color: #e6e6e6; font-size: 20px; font-weight: 400; letter-spacing: 0.4px;
+      z-index: 10; pointer-events: none;
     }
-    .cursor {
-      display: inline-block;
-      margin-left: 1px;
-      animation: blink 1s step-end infinite;
-    }
-    @keyframes blink {
-      50% { opacity: 0; }
-    }
-    canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-    }
+    .cursor { display: inline-block; margin-left: 1px; animation: blink 1s step-end infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
+    canvas { display: block; width: 100%; height: 100%; }
   </style>
 </head>
 <body>
@@ -62,189 +36,134 @@
 
     const canvas = document.getElementById('canvas');
     const ctx = canvas.getContext('2d');
-
-    const offCanvas = document.createElement('canvas');
-    const offCtx = offCanvas.getContext('2d');
+    const mainCanvas = document.createElement('canvas');
+    const mainCtx = mainCanvas.getContext('2d');
+    const glowCanvas = document.createElement('canvas');
+    const glowCtx = glowCanvas.getContext('2d');
 
     const WORD = "для тебя:";
-    const LAYERS = [
-      [3, 0.38],
-      [4, 0.42],
-      [5, 0.55],
-      [5, 0.67],
-      [6, 0.78]
-    ];
-
-    let cols = 0;
-    let rows = 0;
-    const cellW = 7.6;
-    const cellH = 11.2;
+    const LAYERS = [[3, 0.36], [4, 0.45], [5, 0.56], [5, 0.68], [6, 0.80]];
+    let cols = 0, rows = 0;
+    const cellW = 5.4, cellH = 8.0;
 
     function resize() {
       const dpr = window.devicePixelRatio || 1;
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
+      const w = window.innerWidth, h = window.innerHeight;
+      canvas.width = mainCanvas.width = w * dpr;
+      canvas.height = mainCanvas.height = h * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      offCanvas.width = w;
-      offCanvas.height = h;
-
+      mainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      glowCanvas.width = Math.max(1, Math.floor(w / 5));
+      glowCanvas.height = Math.max(1, Math.floor(h / 5));
       cols = Math.floor(w / cellW);
       rows = Math.floor(h / cellH);
     }
-
     window.addEventListener('resize', resize);
     resize();
 
-    function ease(t) {
-      t = Math.max(0, Math.min(1, t));
-      return t * t * (3 - 2 * t);
-    }
-
-    function mix(a, b, t) {
-      return a + (b - a) * t;
-    }
-
-    function curl(layer, bloom) {
-      const b = ease(bloom);
-      return mix(1.35 - layer * 0.10, 0.42 + layer * 0.16, b);
-    }
+    const ease = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+    const mix = (a, b, t) => a + (b - a) * t;
 
     function petal(layer, i, u, v, bloom) {
       const [k, length] = LAYERS[layer];
       const eb = ease(bloom);
-
-      const phi = (2 * Math.PI * i) / k + layer * 0.07 + (1 - eb) * 0.35;
-      const tilt = mix(0.06, 0.30 + layer * 0.21, eb);
-      const a = tilt + curl(layer, bloom) * u * u;
-      const width = length * Math.sin(Math.PI * u) * 0.75;
-
+      const phi = (2 * Math.PI * i) / k + layer * 0.62;
       const s = (v - 0.5) * 2;
+      const profile = Math.sin(Math.PI * Math.pow(u, 0.85));
+      const width = length * profile * 0.82;
+      const openAngle = mix(0.12 + layer * 0.05, 0.32 + layer * 0.23, eb);
+      const tipCurl = Math.pow(u, 2.6) * (0.25 + layer * 0.12) * eb;
+      const a = openAngle + tipCurl;
       const along = u * length;
-
-      const edgeCurl = Math.pow(Math.abs(s), 2.2) * 0.14 * length * (1.2 - 0.5 * eb);
-      const r = along * Math.sin(a) - edgeCurl * Math.cos(a);
-      const y = along * Math.cos(a) + edgeCurl * Math.sin(a) - 0.30;
-
-      const twist = s * (0.45 * (1 - eb) + 0.22 * u);
+      const cup = (1 - s * s) * 0.14 * length * (1.15 - 0.35 * eb);
+      const r = along * Math.sin(a) + cup * Math.cos(a) + 0.04 * layer;
+      const y = along * Math.cos(a) - cup * Math.sin(a) - 0.34;
+      const wrap = s * (0.58 - 0.18 * eb) * (1 - 0.35 * u);
       const side = (v - 0.5) * width;
-
-      const cosP = Math.cos(phi + twist);
-      const sinP = Math.sin(phi + twist);
-
+      const cosP = Math.cos(phi + wrap), sinP = Math.sin(phi + wrap);
       const x = r * cosP - side * sinP;
       const z = r * sinP + side * cosP;
 
-      const nxL = Math.cos(a);
-      const nyL = -Math.sin(a) + Math.abs(s) * 0.45;
-      const nzL = s * 0.85;
-
-      let nx = nxL * cosP - nzL * sinP;
-      let ny = nyL;
-      let nz = nxL * sinP + nzL * cosP;
+      const edgeHighlight = Math.pow(u, 2.2) * 0.65 + Math.pow(Math.abs(s), 2.5) * 0.45;
+      const nxL = Math.cos(a) * 0.55 + edgeHighlight;
+      const nyL = Math.sin(a) * 0.45 + Math.pow(u, 1.8) * 0.7;
+      const nzL = s * 0.95;
+      let nx = nxL * cosP - nzL * sinP, ny = nyL, nz = nxL * sinP + nzL * cosP;
       const len = Math.hypot(nx, ny, nz) || 1;
-      nx /= len;
-      ny /= len;
-      nz /= len;
-
-      return { x, y, z, nx, ny, nz };
+      return { x, y, z, nx: nx / len, ny: ny / len, nz: nz / len, u, s: Math.abs(s) };
     }
 
-    function shade(nx, ny, nz) {
-      const lx = -0.45, ly = 0.70, lz = 0.55;
+    function shade(p) {
+      const lx = -0.45, ly = 0.72, lz = 0.52;
       const lLen = Math.hypot(lx, ly, lz);
-      const dot = (nx * lx + ny * ly + nz * lz) / lLen;
-      const diffuse = Math.max(0, dot);
-      const rim = Math.pow(1 - Math.abs(ny), 2) * 0.35;
-      const n = Math.min(1, 0.10 + 0.78 * diffuse + rim);
-
-      const r = Math.round(255 * Math.pow(n, 0.72));
-      const g = Math.round(225 * Math.pow(n, 2.35));
-      const b = Math.round(240 * Math.pow(n, 1.45));
+      const diffuse = Math.max(0, (p.nx * lx + p.ny * ly + p.nz * lz) / lLen);
+      const rim = Math.pow(p.u, 2.4) * 0.55 + Math.pow(p.s, 3.0) * 0.30;
+      const ao = 0.25 + 0.75 * Math.pow(p.u, 0.75);
+      const n = Math.min(1, (0.06 + 0.68 * diffuse + rim) * ao);
+      const r = Math.round(255 * Math.pow(n, 0.68));
+      const g = Math.round(240 * Math.pow(n, 2.25));
+      const b = Math.round(248 * Math.pow(n, 1.35));
       return `rgb(${r},${g},${b})`;
     }
 
     function project(p, yaw, cx, cy, scale) {
-      const cosY = Math.cos(yaw);
-      const sinY = Math.sin(yaw);
-
+      const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
       const rx = p.x * cosY + p.z * sinY;
       const rz0 = -p.x * sinY + p.z * cosY;
-      const ry0 = p.y;
-
-      const pitch = 0.48;
-      const cosX = Math.cos(pitch);
-      const sinX = Math.sin(pitch);
-
-      const ry = ry0 * cosX - rz0 * sinX;
-      const rz = ry0 * sinX + rz0 * cosX;
-
-      const persp = 1 / (1 - rz * 0.25);
-      const sx = Math.round(cx + rx * scale * persp);
-      const sy = Math.round(cy - ry * scale * 0.68 * persp);
-
-      return { x: sx, y: sy, depth: rz };
+      const pitch = 0.62, cosX = Math.cos(pitch), sinX = Math.sin(pitch);
+      const ry = p.y * cosX - rz0 * sinX;
+      const rz = p.y * sinX + rz0 * cosX;
+      const persp = 1 / (1 - rz * 0.24);
+      return {
+        x: Math.round(cx + rx * scale * persp),
+        y: Math.round(cy - ry * scale * 0.66 * persp),
+        depth: rz
+      };
     }
 
-    let startTime = performance.now();
-    let lastTime = startTime;
-    let particles = [];
-    let snapshotTaken = false;
-
+    let startTime = performance.now(), lastTime = startTime;
+    let particles = [], snapshotTaken = false;
     const typedEl = document.getElementById('typed');
 
     function render(now) {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
-
-      const elapsed = (now - startTime) / 1000;
-      const t = elapsed % 15;
+      const t = ((now - startTime) / 1000) % 15;
 
       const charCount = t < 1.2 ? 0 : Math.min(WORD.length, Math.floor((t - 1.2) * 8));
       typedEl.textContent = WORD.slice(0, charCount);
 
-      offCtx.fillStyle = '#000000';
-      offCtx.fillRect(0, 0, offCanvas.width, offCanvas.height);
+      const w = window.innerWidth, h = window.innerHeight;
+      mainCtx.fillStyle = '#000000';
+      mainCtx.fillRect(0, 0, w, h);
 
       if (t < 10.6) {
         snapshotTaken = false;
         particles = [];
-
         const bloom = Math.max(0, (t - 0.7) / 4.3);
         const yaw = t * 0.45;
-
         const size = cols * rows;
         const zbuf = new Float32Array(size).fill(-Infinity);
         const charBuf = new Array(size).fill(null);
         const colorBuf = new Array(size).fill(null);
-
-        const scale = Math.min(cols, rows * 1.1) * 0.68;
-        const cx = Math.floor(cols / 2);
-        const cy = Math.floor(rows * 0.56);
-
-        const uSteps = 26;
-        const vSteps = 20;
+        const scale = Math.min(cols, rows * 1.05) * 0.66;
+        const cx = Math.floor(cols / 2), cy = Math.floor(rows * 0.56);
 
         for (let layer = 0; layer < LAYERS.length; layer++) {
           const [k] = LAYERS[layer];
           for (let i = 0; i < k; i++) {
-            for (let ui = 0; ui < uSteps; ui++) {
-              const u = ui / (uSteps - 1);
-              for (let vi = 0; vi < vSteps; vi++) {
-                const v = vi / (vSteps - 1);
+            for (let ui = 0; ui < 34; ui++) {
+              const u = ui / 33;
+              for (let vi = 0; vi < 26; vi++) {
+                const v = vi / 25;
                 const p = petal(layer, i, u, v, bloom);
                 const proj = project(p, yaw, cx, cy, scale);
-
                 if (proj.x >= 0 && proj.x < cols && proj.y >= 0 && proj.y < rows) {
                   const idx = proj.y * cols + proj.x;
                   if (proj.depth > zbuf[idx]) {
                     zbuf[idx] = proj.depth;
-                    const chIdx = (proj.x + proj.y * 3) % WORD.length;
-                    charBuf[idx] = WORD[chIdx];
-                    colorBuf[idx] = shade(p.nx, p.ny, p.nz);
+                    charBuf[idx] = WORD[(proj.x + proj.y * 3) % WORD.length];
+                    colorBuf[idx] = shade(p);
                   }
                 }
               }
@@ -252,42 +171,31 @@
           }
         }
 
-        offCtx.font = 'bold 10px monospace';
-        offCtx.textBaseline = 'top';
-
+        mainCtx.font = 'bold 7.5px monospace';
+        mainCtx.textBaseline = 'top';
         const readyForSnapshot = t >= 10.45 && !snapshotTaken;
 
         for (let y = 0; y < rows; y++) {
           for (let x = 0; x < cols; x++) {
             const idx = y * cols + x;
             if (charBuf[idx]) {
-              offCtx.fillStyle = colorBuf[idx];
-              offCtx.fillText(charBuf[idx], x * cellW, y * cellH);
-
+              mainCtx.fillStyle = colorBuf[idx];
+              mainCtx.fillText(charBuf[idx], x * cellW, y * cellH);
               if (readyForSnapshot) {
                 particles.push({
-                  x: x * cellW,
-                  y: y * cellH,
-                  vx: (Math.random() - 0.5) * 40,
-                  vy: (Math.random() - 0.65) * 22,
-                  ch: charBuf[idx],
-                  color: colorBuf[idx],
-                  alpha: 1,
-                  phase: Math.random() * Math.PI * 2,
-                  fade: 1 / (1.4 + Math.random() * 1.5)
+                  x: x * cellW, y: y * cellH,
+                  vx: (Math.random() - 0.5) * 42, vy: (Math.random() - 0.65) * 24,
+                  ch: charBuf[idx], color: colorBuf[idx], alpha: 1,
+                  phase: Math.random() * Math.PI * 2, fade: 1 / (1.3 + Math.random() * 1.4)
                 });
               }
             }
           }
         }
-
-        if (readyForSnapshot) {
-          snapshotTaken = true;
-        }
+        if (readyForSnapshot) snapshotTaken = true;
       } else {
-        offCtx.font = 'bold 10px monospace';
-        offCtx.textBaseline = 'top';
-
+        mainCtx.font = 'bold 7.5px monospace';
+        mainCtx.textBaseline = 'top';
         for (let p of particles) {
           if (p.alpha <= 0) continue;
           p.vx += (Math.random() - 0.5) * 60 * dt;
@@ -295,31 +203,30 @@
           p.vy += Math.sin(t * 3 + p.phase) * 18 * dt;
           p.y += p.vy * dt;
           p.alpha = Math.max(0, p.alpha - p.fade * dt);
-
-          offCtx.globalAlpha = p.alpha;
-          offCtx.fillStyle = p.color;
-          offCtx.fillText(p.ch, p.x, p.y);
+          mainCtx.globalAlpha = p.alpha;
+          mainCtx.fillStyle = p.color;
+          mainCtx.fillText(p.ch, p.x, p.y);
         }
-        offCtx.globalAlpha = 1;
+        mainCtx.globalAlpha = 1;
       }
 
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+      glowCtx.clearRect(0, 0, glowCanvas.width, glowCanvas.height);
+      glowCtx.drawImage(mainCanvas, 0, 0, glowCanvas.width, glowCanvas.height);
 
-      ctx.save();
-      ctx.filter = 'blur(5px)';
-      ctx.globalAlpha = 0.65;
-      ctx.drawImage(offCanvas, 0, 0);
-      ctx.restore();
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(mainCanvas, 0, 0, w, h);
 
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.drawImage(offCanvas, 0, 0);
+      ctx.globalAlpha = 0.75;
+      ctx.drawImage(glowCanvas, 0, 0, w, h);
+      ctx.globalAlpha = 0.45;
+      ctx.drawImage(glowCanvas, -2, -2, w + 4, h + 4);
       ctx.restore();
 
       requestAnimationFrame(render);
     }
-
     requestAnimationFrame(render);
   </script>
 </body>
